@@ -13,4 +13,4 @@ lib_deps =
     https://github.com/dr-apple/xtreme-house-core.git#v0.1.0
 ```
 
-**Deutsch:** gemeinsame Bausteine der Xtreme-House-Firmware. Siehe Oben.
+**Deutsch:** Gemeinsame Bausteine der Xtreme-House-Firmware (Export-Verschlüsselung, TLS-Zertifikate für GitHub, Update-Prüfung). Verwendet von den Relais- und Eingangs-Firmwares.
