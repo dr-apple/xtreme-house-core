@@ -2,13 +2,14 @@
 // Der Core gibt Design, Kopfzeile, Reiter, Sprache, Karten sowie die Einstellungen
 // Sicherung, Firmware und System vor. Das Gerät liefert nur seine Inhalte.
 //
-// Benutzung in der ui.h des Geräts (vor dem Einbinden definieren):
-//   #define XH_TITLE       "Gerätename"             (Seitentitel und Vorgabe der Kopfzeile)
-//   #define XH_HEAD_EXTRA  R"HTML(...)HTML"          (z. B. Favicon, sonst "")
-//   #define XH_LOGO_HTML   R"HTML(...)HTML"          (Logo in der Kopfzeile, sonst "")
-//   #define XH_DEVICE_JS   R"HTML(...)HTML"          (Gerätecode, siehe unten)
-//   static const char UI_HTML[] PROGMEM = XH_UI_HEAD_1 XH_TITLE XH_UI_HEAD_2 XH_HEAD_EXTRA
-//     XH_UI_HEAD_3 XH_LOGO_HTML XH_UI_HEAD_4 XH_DEVICE_JS XH_UI_TAIL;
+// Benutzung in der ui.h des Geräts:
+//   static const char XH_P_TITLE[] PROGMEM = "Gerätename";            Seitentitel (Vorgabe der Kopfzeile)
+//   static const char XH_P_HEADEXTRA[] PROGMEM = R"HTML(...)HTML";    z. B. Favicon, sonst ""
+//   static const char XH_P_LOGO[] PROGMEM = R"HTML(...)HTML";         Logo in der Kopfzeile, sonst ""
+//   static const char XH_P_DEVJS[] PROGMEM = R"HTML(...)HTML";        Gerätecode (siehe unten)
+//   static const XhUiPart UI_PARTS[] = XH_UI_PARTS_INIT(XH_P_TITLE, XH_P_HEADEXTRA, XH_P_LOGO, XH_P_DEVJS);
+//   static const size_t UI_PARTS_N = sizeof(UI_PARTS) / sizeof(UI_PARTS[0]);
+// Die Startseite wird dann mit xhSendUi(req, UI_PARTS, UI_PARTS_N) ausgeliefert.
 //
 // Der Gerätecode muss liefern:
 //   var TXD = {de:{...}, en:{...}};        Texte des Geräts (Schlüssel wie in TXC, plus eigene)
@@ -23,19 +24,52 @@
 // POST /api/update (Multipart, Feld "firmware"), POST /api/export, POST /api/import,
 // POST /api/reboot.
 #pragma once
+#include <Arduino.h>
+#include <ESPAsyncWebServer.h>
 
-#define XH_UI_HEAD_1 R"HTML(<!doctype html>
+// Ein Stück der Seite im Flash (PROGMEM) mit Länge.
+struct XhUiPart {
+  const char *data;
+  size_t len;
+};
+
+// Reihenfolge der Teile; Geräte geben nur Titel, Zusatz-Kopf, Logo und Gerätecode an.
+#define XH_UI_PARTS_INIT(T, E, L, D) { \
+  {XH_P_HEAD1, sizeof(XH_P_HEAD1) - 1}, {T, sizeof(T) - 1}, {XH_P_HEAD2, sizeof(XH_P_HEAD2) - 1}, \
+  {E, sizeof(E) - 1}, {XH_P_HEAD3, sizeof(XH_P_HEAD3) - 1}, {L, sizeof(L) - 1}, \
+  {XH_P_HEAD4, sizeof(XH_P_HEAD4) - 1}, {D, sizeof(D) - 1}, {XH_P_TAIL, sizeof(XH_P_TAIL) - 1} }
+
+// Sendet die Seite stückweise aus dem Flash, ohne sie komplett in den RAM zu kopieren.
+inline void xhSendUi(AsyncWebServerRequest *req, const XhUiPart *parts, size_t n) {
+  size_t total = 0;
+  for (size_t i = 0; i < n; i++) total += parts[i].len;
+  req->send("text/html; charset=utf-8", total,
+            [parts, n](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
+              size_t pos = index, out = 0;
+              for (size_t i = 0; i < n && out < maxLen; i++) {
+                if (pos >= parts[i].len) { pos -= parts[i].len; continue; }
+                size_t take = parts[i].len - pos;
+                if (take > maxLen - out) take = maxLen - out;
+                memcpy_P(buf + out, parts[i].data + pos, take);
+                out += take;
+                pos = 0;
+              }
+              return out;
+            });
+}
+
+static const char XH_P_HEAD1[] PROGMEM = R"HTML(<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>)HTML"
+<title>)HTML";
 
-#define XH_UI_HEAD_2 R"HTML(</title>
-)HTML"
+static const char XH_P_HEAD2[] PROGMEM = R"HTML(</title>
+)HTML";
 
-#define XH_UI_HEAD_3 R"HTML(<style>
+static const char XH_P_HEAD3[] PROGMEM = R"HTML(<style>
 :root{--bg:#f2f3f5;--card:#fff;--text:#16181c;--muted:#6b7079;--line:#e2e4e8;--accent:#0f766e;--ink:#fff;--danger:#b42318;--ok:#067647;--field:#f7f8fa;--soft:rgba(15,118,110,.14)}
 @media (prefers-color-scheme:dark){:root{--bg:#0d0f12;--card:#171a1f;--text:#f1f3f5;--muted:#9aa1ab;--line:#262a31;--accent:#2dd4bf;--ink:#0d0f12;--danger:#f97066;--ok:#6ce9a6;--field:#1e2228;--soft:rgba(45,212,191,.16)}}
 *{box-sizing:border-box}
@@ -135,9 +169,9 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--s
 <body>
 <header>
   <div class="bar">
-)HTML"
+)HTML";
 
-#define XH_UI_HEAD_4 R"HTML(    <span class="title" id="brandName"></span>
+static const char XH_P_HEAD4[] PROGMEM = R"HTML(    <span class="title" id="brandName"></span>
     <div class="spacer"></div>
     <button class="lang" id="langBtn" type="button" aria-label="Sprache / Language"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><span id="langCode">DE</span></button>
   </div>
@@ -151,9 +185,9 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--s
 <script>
 (function(){
 "use strict";
-)HTML"
+)HTML";
 
-#define XH_UI_TAIL R"HTML(
+static const char XH_P_TAIL[] PROGMEM = R"HTML(
 var TXC={
 de:{status:"Status",einst:"Einstellungen",sicherung:"Sicherung",firmware:"Firmware",system:"System",
  speichern:"Speichern",gespeichert:"Gespeichert.",fehler:"Fehler. Bitte erneut versuchen.",offline:"Gerät nicht erreichbar",
@@ -373,4 +407,4 @@ go(start);
 })();
 </script>
 </body>
-</html>)HTML"
+</html>)HTML";
