@@ -14,5 +14,5 @@ Einbindung in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.1.6
+    https://github.com/dr-apple/xtreme-house-core.git#v0.1.7
 ```
