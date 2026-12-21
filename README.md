@@ -7,10 +7,12 @@ Shared firmware building blocks for xtreme house modules (ESP8266 / Wemos D1 min
 - `secure_io.h`: encrypted config export/import (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256)
 - `trust_anchors.h`: TLS trust anchors for GitHub
 - `github_update.h`: release check against GitHub, requires `#define UPD_REPO "owner/repo"` before the include
+- `web_ui.h`: shared web interface (design, header, tabs, language, backup, firmware, restart); each device supplies only its own views
+- `web_auth.h`: optional password protection for the web interface (HTTP Basic, hash only)
 
 Use in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.1.0
+    https://github.com/dr-apple/xtreme-house-core.git#v0.1.4
 ```
