@@ -1,6 +1,6 @@
 {
   "name": "xtreme-house-core",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Gemeinsame Firmware-Bausteine für xtreme-house-Module (ESP8266): verschlüsselter Export, TLS-Trust-Anker, GitHub-Update-Prüfung",
   "keywords": "xtreme-house, esp8266, update, crypto",
   "homepage": "https://github.com/dr-apple/xtreme-house-core",
