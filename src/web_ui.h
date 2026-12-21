@@ -266,6 +266,7 @@ function renderEinst(){
     card(t("firmware"),updateHtml(),false)+
     card(t("system"),'<div class="btns"><button class="btn bad" id="rebootBtn" type="button">'+esc(t("rebootBtn"))+'</button></div><div class="hint">'+esc(t("rebootHint"))+'</div>',false);
   devEinstAfter();
+  api("GET","/api/config").then(function(c){setBrand(c.name);}).catch(function(){});
   updPoll();
   setTimer(updPoll,2000);
 }
