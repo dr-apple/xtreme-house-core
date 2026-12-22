@@ -14,12 +14,13 @@ inline String xhRebootDiscoveryTopic(const String &gBase) {
 }
 
 inline String xhRebootDiscoveryPayload(const String &gBase, const String &deviceName, const String &model,
-                                       const String &area) {
+                                       const String &area, const String &swVersion = "") {
   String p = String("{\"name\":\"Neustart\",\"unique_id\":\"") + gBase + "_reboot\",\"command_topic\":\"" +
              xhRebootTopic(gBase) +
              "\",\"payload_press\":\"PRESS\",\"entity_category\":\"config\",\"icon\":\"mdi:restart\","
              "\"device\":{\"identifiers\":[\"" +
              gBase + "\"],\"name\":\"" + deviceName + "\",\"model\":\"" + model + "\",\"manufacturer\":\"xtreme house\"";
+  if (swVersion.length()) p += String(",\"sw_version\":\"") + swVersion + "\"";
   if (area.length()) p += String(",\"suggested_area\":\"") + area + "\"";
   return p + "}}";
 }
