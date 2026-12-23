@@ -32,12 +32,15 @@ static void xhUpdateRoute(AsyncWebServer &server, XhUpdateAllowed allowed, XhUpd
         }
       },
       [allowed](AsyncWebServerRequest *req, String, size_t index, uint8_t *data, size_t len, bool final) {
+        // ESPAsyncWebServer-esphome 3.4.0 gibt den Puffer (data) bei einem abgebrochenen Upload nicht frei, das kostet
+        // jedes Mal 1,5 KB. Nach dem letzten Stück räumt die Bibliothek ihn selbst weg. Version deshalb fest eintragen
+        if (!index) req->onDisconnect([req, data]() { free(data); xhUpload.gone(req); });
+        if (final) req->onDisconnect([req]() { xhUpload.gone(req); });
         if (!allowed(req, false)) return;
         if (!index) {
           // Die Update-Prüfung belegt fast den ganzen Speicher, nach einem fertigen Upload folgt der Neustart
           if (updState == "checking" || (xhUpload.done && !xhUpload.owner)) return;
           if (!xhUpload.start(req, millis(), (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000)) return;
-          req->onDisconnect([req]() { xhUpload.gone(req); });
           if (Update.isRunning() && req->hasParam("md5")) Update.setMD5(req->getParam("md5")->value().c_str());
         }
         xhUpload.data(req, millis(), data, len, final);
