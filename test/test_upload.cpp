@@ -13,7 +13,15 @@ static const size_t SPACE = 0x15F000;
 static int bad = 0, n = 0;
 static void ok(const char *t, bool c) { n++; if (!c) bad++; printf("%s %s\n", c ? "ok  " : "FEHL", t); }
 static Bytes load(const char *p) { Bytes b; FILE *f = fopen(p, "rb"); if (!f) { printf("fehlt: %s\n", p); exit(1); } int c; while ((c = fgetc(f)) != EOF) b.push_back(c); fclose(f); return b; }
-static bool intact(const Bytes &fw) { return isStaged && staged.args[2] == fw.size() && !memcmp(&ESP.flash[staged.args[0]], fw.data(), fw.size()); }
+// Bei unverpackter Firmware trägt die Bibliothek in Byte 2 den Flash-Modus des Chips ein, alles andere muss gleich sein
+static bool intact(const Bytes &fw) {
+  if (!isStaged || staged.args[2] != fw.size()) return false;
+  const uint8_t *f = &ESP.flash[staged.args[0]];
+  Bytes soll = fw;
+  if (soll[0] == 0xE9) soll[2] = ESP.getFlashChipMode();
+  for (size_t i = 0; i < soll.size(); i++) if (f[i] != soll[i]) { printf("     erste Abweichung bei Byte %zu: %02x statt %02x\n", i, f[i], soll[i]); return false; }
+  return true;
+}
 static void fresh() { Update.end(false); Update.clearError(); isStaged = false; ESP.failWrite = false; }
 template <class F> static void chunks(const Bytes &fw, size_t from, size_t to, F f) { for (size_t i = from; i < to; i += 1460) { Bytes c(fw.begin() + i, fw.begin() + std::min(i + 1460, to)); f(i, c.data(), c.size(), i + 1460 >= fw.size() && to == fw.size()); } }
 static bool alt(const Bytes &fw, size_t to) {  // Ablauf bis Core 0.1.9
