@@ -5,6 +5,7 @@
 #include <WiFiClientSecureBearSSL.h>
 #include <Updater.h>
 #include <ArduinoJson.h>
+#include <lwip/priv/tcp_priv.h>
 #include "trust_anchors.h"
 
 // Vor dem Einbinden in der Firmware setzen: #define UPD_REPO "owner/repo" (GitHub-Repo mit den Releases)
@@ -17,7 +18,7 @@
 
 // Zustand, den die Weboberfläche über /api/update/info abfragt.
 // Die Installation läuft im Browser: der lädt die .bin von GitHub und schickt sie an /api/update.
-static String updState = "idle";   // idle | checking | error
+static String updState = "idle";   // idle | checking | error | wait (abgebrochen, wird nachgeholt)
 static String updLatest = "";      // neueste Version aus dem Release (z. B. 0.1.1)
 static String updUrl = "";         // Download-Adresse der .bin
 static String updErr = "";
@@ -52,10 +53,30 @@ static void updLog(const char *what) {
   Serial.printf("[update] %s\n", what);
 }
 
+static bool updAborted = false;
+static WiFiClient *updStream = nullptr;  // gesetzt, solange die Antwort gelesen wird
+
+// Laufende Prüfung abbrechen, z. B. weil gerade ein Taster gedrückt wird. updateTick() holt sie später nach.
+// Beendet nur die TCP-Verbindung, für die Bibliothek sieht das aus wie ein Abbruch durch die Gegenstelle.
+// Darf bei jedem yield() während der Prüfung aufgerufen werden, auch mehrfach. Ein laufender Rechenschritt der
+// Verschlüsselung läuft noch zu Ende
+static void updAbort() {
+  if (updState != "checking") return;
+  updAborted = true;
+  if (updStream) updStream->setTimeout(1);
+  for (tcp_pcb *p = tcp_active_pcbs; p; p = p->next) {
+    if (p->remote_port == 443) {
+      tcp_abort(p);
+      break;
+    }
+  }
+}
+
 static bool updCheck() {
   updState = "checking";
   updErr = "";
   updAvail = false;
+  updAborted = false;
   BearSSL::WiFiClientSecure cli;
   cli.setTrustAnchors(anchors());
   cli.setBufferSizes(2048, 1024);
@@ -78,7 +99,9 @@ static bool updCheck() {
   filter["assets"][0]["name"] = true;
   filter["assets"][0]["browser_download_url"] = true;
   DynamicJsonDocument doc(1536);
-  DeserializationError e = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  updStream = &http.getStream();
+  DeserializationError e = deserializeJson(doc, *updStream, DeserializationOption::Filter(filter));
+  updStream = nullptr;
   http.end();
   if (e) { updState = "error"; updErr = "json"; return false; }
 
@@ -99,9 +122,17 @@ static bool updCheck() {
 // Aus loop() aufrufen
 static void updateTick() {
   if (updAutoOn && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - updNextAutoAt) >= 0 &&
-      updState == "idle") {
+      updState != "checking") {
     updNextAutoAt = millis() + 24UL * 3600UL * 1000UL;
     updCheckReq = true;
   }
-  if (updCheckReq && updState != "checking") { updCheckReq = false; updCheck(); }
+  if (updCheckReq && updState != "checking") {
+    updCheckReq = false;
+    if (!updCheck() && updAborted) {  // nachholen, sobald updateTick() wieder aufgerufen wird
+      updState = "wait";
+      updErr = "";
+      updCheckReq = true;
+      updLog("abgebrochen, wird nachgeholt");
+    }
+  }
 }

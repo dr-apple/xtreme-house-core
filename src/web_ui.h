@@ -342,7 +342,7 @@ function updPoll(){
     $("uCur").textContent=u.cur||"–";
     $("uNew").textContent=u.latest||"–";
     var st;
-    if(u.st==="checking")st=t("updPruefe");
+    if(u.st==="checking"||u.st==="wait")st=t("updPruefe");
     else if(u.st==="error")st=t("updErrGh")+(u.err?" ("+u.err+")":"");
     else st=u.avail?t("updVorhanden"):t("updAktuell");
     $("uSt").textContent=st;
