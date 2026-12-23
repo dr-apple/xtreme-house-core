@@ -121,6 +121,7 @@ static bool updCheck() {
 
 // Aus loop() aufrufen
 static void updateTick() {
+  if (Update.isRunning()) return;  // nicht während eines Firmware-Uploads
   if (updAutoOn && WiFi.status() == WL_CONNECTED && (int32_t)(millis() - updNextAutoAt) >= 0 &&
       updState != "checking") {
     updNextAutoAt = millis() + 24UL * 3600UL * 1000UL;
