@@ -1,12 +1,12 @@
 {
   "name": "xtreme-house-core",
-  "version": "0.1.11",
-  "description": "Gemeinsame Firmware-Bausteine für xtreme-house-Module (ESP8266): einheitliche Weboberfläche, verschlüsselter Export, TLS-Trust-Anker, GitHub-Update-Prüfung, Passwortschutz",
-  "keywords": "xtreme-house, esp8266, update, crypto",
+  "version": "0.2.0",
+  "description": "Gemeinsame Firmware-Bausteine für xtreme-house-Module (ESP8266 und ESP32): einheitliche Weboberfläche, verschlüsselter Export, TLS-Trust-Anker, GitHub-Update-Prüfung, Passwortschutz",
+  "keywords": "xtreme-house, esp8266, esp32, update, crypto",
   "homepage": "https://github.com/dr-apple/xtreme-house-core",
   "repository": {"type": "git", "url": "https://github.com/dr-apple/xtreme-house-core.git"},
   "frameworks": "arduino",
-  "platforms": "espressif8266",
+  "platforms": ["espressif8266", "espressif32"],
   "license": "MIT",
   "dependencies": [{"name": "ArduinoJson", "version": "^6.21.5"}]
 }

@@ -1,9 +1,11 @@
 // Passwortschutz für die Weboberfläche (HTTP Basic, Benutzername beliebig).
 // Gespeichert wird nur ein Hash: SHA-256(salt || passwort). Kein Klartext im Gerät.
-// Vor dem Einbinden ESPAsyncWebServer und secure_io.h einbinden.
+// Vor dem Einbinden den Webserver (ESP8266: ESPAsyncWebServer, ESP32: web_ui.h) und secure_io.h einbinden.
 #pragma once
 #include <Arduino.h>
+#ifndef ESP32
 #include <bearssl/bearssl.h>
+#endif
 
 static String xhBase64Decode(const String &in);
 
@@ -15,11 +17,15 @@ struct XhWebAuth {
 
 // Hash aus Passwort und Salt berechnen
 static void xhPwHash(const String &pw, const uint8_t *salt, uint8_t *out) {
+#ifdef ESP32
+  xhSha256(salt, 16, (const uint8_t *)pw.c_str(), pw.length(), out);
+#else
   br_sha256_context ctx;
   br_sha256_init(&ctx);
   br_sha256_update(&ctx, salt, 16);
   br_sha256_update(&ctx, (const uint8_t *)pw.c_str(), pw.length());
   br_sha256_out(&ctx, out);
+#endif
 }
 
 // Prüft, ob das Passwort aus dem Authorization-Header stimmt
@@ -47,9 +53,13 @@ static bool xhAuthOk(Req *req, const XhWebAuth &a) {
 // Antwort mit Anmeldeaufforderung des Browsers
 template <typename Req>
 static void xhAuthChallenge(Req *req) {
+#ifdef ESP32
+  req->challenge("Anmeldung erforderlich");
+#else
   AsyncWebServerResponse *r = req->beginResponse(401, "text/plain", "Anmeldung erforderlich");
   r->addHeader("WWW-Authenticate", "Basic realm=\"xtreme house\"");
   req->send(r);
+#endif
 }
 
 // Kleine Base64-Dekodierung (Standardalphabet) für den Basic-Header

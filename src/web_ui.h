@@ -25,7 +25,11 @@
 // POST /api/reboot.
 #pragma once
 #include <Arduino.h>
+#ifdef ESP32
+#include "esp32/http_server.h"
+#else
 #include <ESPAsyncWebServer.h>
+#endif
 
 // Ein Stück der Seite im Flash (PROGMEM) mit Länge.
 struct XhUiPart {
@@ -39,6 +43,17 @@ struct XhUiPart {
   {E, sizeof(E) - 1}, {XH_P_HEAD3, sizeof(XH_P_HEAD3) - 1}, {L, sizeof(L) - 1}, \
   {XH_P_HEAD4, sizeof(XH_P_HEAD4) - 1}, {D, sizeof(D) - 1}, {XH_P_TAIL, sizeof(XH_P_TAIL) - 1} }
 
+#ifdef ESP32
+// Sendet die Seite stückweise direkt aus dem Flash
+inline void xhSendUi(XhReq *req, const XhUiPart *parts, size_t n) {
+  size_t total = 0;
+  for (size_t i = 0; i < n; i++) total += parts[i].len;
+  req->send("text/html; charset=utf-8", total, [parts, n](XhReq *q) {
+    for (size_t i = 0; i < n; i++)
+      if (!q->write(parts[i].data, parts[i].len)) return;
+  });
+}
+#else
 // Sendet die Seite stückweise aus dem Flash, ohne sie komplett in den RAM zu kopieren.
 inline void xhSendUi(AsyncWebServerRequest *req, const XhUiPart *parts, size_t n) {
   size_t total = 0;
@@ -57,6 +72,7 @@ inline void xhSendUi(AsyncWebServerRequest *req, const XhUiPart *parts, size_t n
               return out;
             });
 }
+#endif
 
 static const char XH_P_HEAD1[] PROGMEM = R"HTML(<!doctype html>
 <html lang="de">

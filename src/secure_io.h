@@ -1,11 +1,13 @@
 // Verschlüsselung für Export/Import der Konfiguration.
 // PBKDF2-HMAC-SHA256 (Passphrase -> Schlüssel), AES-256-CTR, HMAC-SHA256 (Encrypt-then-MAC).
-// Krypto aus dem ESP8266-Core (BearSSL).
+// Krypto aus dem ESP8266-Core (BearSSL), beim ESP32 über PSA. Die Dateien sind untereinander lesbar.
 #pragma once
 #include <Arduino.h>
+#ifndef ESP32
 #include <ESP8266WiFi.h>
 #include <bearssl/bearssl.h>
 #include <osapi.h>
+#endif
 
 static const uint32_t KDF_ITER = 2000;
 
@@ -47,6 +49,9 @@ static int b64dec(const String &in, uint8_t *buf, size_t cap) {
   return (int)n;
 }
 
+#ifdef ESP32
+#include "esp32/secure_io.h"
+#else
 // PBKDF2-HMAC-SHA256
 static void pbkdf2(const uint8_t *pass, size_t plen, const uint8_t *salt, size_t slen, uint32_t iter, uint8_t *out, size_t outlen) {
   br_hmac_key_context kc;
@@ -136,3 +141,4 @@ static bool openConfig(const String &pass, const String &saltB64, const String &
   outLen = dl;
   return true;
 }
+#endif

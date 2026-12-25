@@ -1,6 +1,9 @@
 // Update-Prüfung über GitHub-Releases und Installation der Firmware-.bin.
 // Läuft nur aus loop() heraus (kein Blockieren im HTTP-Handler).
 #pragma once
+#ifdef ESP32
+#include "esp32/github_update.h"
+#else
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <Updater.h>
@@ -137,3 +140,4 @@ static void updateTick() {
     }
   }
 }
+#endif

@@ -3,6 +3,9 @@
 //   xhUpdateRoute(server, darf, neustart);
 // darf(req) prüft die Anmeldung und beantwortet die Anfrage nur, wenn antworten = true ist.
 #pragma once
+#ifdef ESP32
+#include "esp32/web_update.h"
+#else
 #include <ESPAsyncWebServer.h>
 #include <Updater.h>
 #include <eboot_command.h>
@@ -46,3 +49,4 @@ static void xhUpdateRoute(AsyncWebServer &server, XhUpdateAllowed allowed, XhUpd
         xhUpload.data(req, millis(), data, len, final);
       });
 }
+#endif
