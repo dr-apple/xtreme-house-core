@@ -31,17 +31,10 @@ static bool updCheckReq = false;
 static bool updAutoOn = true;
 static uint32_t updNextAutoAt = 60000;  // erste Prüfung nach ca. 60 s, danach täglich
 
-static BearSSL::X509List *updAnchors = nullptr;
-
-// Beide Anker in einer PEM-Liste (BearSSL übernimmt jeden passenden Anker)
-static BearSSL::X509List *anchors() {
-  if (!updAnchors) {
-    String pem = FPSTR(TA_SECTIGO_E46);
-    pem += FPSTR(TA_ISRG_X1);
-    updAnchors = new BearSSL::X509List(pem.c_str());
-  }
-  return updAnchors;
-}
+// Nur RSA: GitHubs ECDSA-Kette braucht seit 26.12.2026 drei P-384-Prüfungen. Das dauert auf dem ESP8266 so lange,
+// dass der Verbindungsaufbau abbricht. Die RSA-Ketten enden bei Sectigo R46 oder ISRG X1
+static const uint16_t UPD_CIPHERS[] = {BR_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+                                       BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256};
 
 // "v0.1.2" / "0.1.2" -> 0x000102 (Major<<16 | Minor<<8 | Patch); 0 bei Fehler
 static uint32_t verNum(const String &v) {
@@ -80,8 +73,12 @@ static bool updCheck() {
   updErr = "";
   updAvail = false;
   updAborted = false;
+  // Vor cli anlegen, muss die Verbindung überleben. Danach ist der Speicher wieder frei
+  BearSSL::X509List anchors(String(FPSTR(TA_SECTIGO_R46)).c_str());
+  anchors.append(String(FPSTR(TA_ISRG_X1)).c_str());
   BearSSL::WiFiClientSecure cli;
-  cli.setTrustAnchors(anchors());
+  cli.setTrustAnchors(&anchors);
+  cli.setCiphers(UPD_CIPHERS, sizeof(UPD_CIPHERS) / sizeof(UPD_CIPHERS[0]));
   cli.setBufferSizes(2048, 1024);
   HTTPClient http;
   http.setTimeout(15000);

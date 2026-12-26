@@ -7,8 +7,10 @@ Shared firmware building blocks for xtreme house modules (ESP8266 and ESP32). Us
 - `secure_io.h`: encrypted config export/import (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256)
 - `trust_anchors.h`: TLS trust anchors for GitHub
 - `github_update.h`: release check against GitHub, requires `#define UPD_REPO "owner/repo"` before the include. `updAbort()` cancels a running check, the next `updateTick()` repeats it
+- `wifi_scan.h`: Wi-Fi search for the network settings, `wlanSuche()` from `web_ui.h` shows the list
+- `power_reset.h`: switching the power off and on five times deletes the Wi-Fi credentials (ESP8266 only, needs a free flash sector). Test: `test/test_power_reset.cpp`
 - `web_update.h`: route `POST /api/update` for firmware uploads, include after `github_update.h`. Aborted uploads are discarded, only one runs at a time, `?md5=` optionally verifies the file. Test: `test/upload.sh <firmware.bin>`
-- `web_ui.h`: shared web interface (design, header, tabs, language, backup, firmware, restart); each device supplies only its own views
+- `web_ui.h`: shared web interface (design, header, tabs, language, backup, firmware, restart); each device supplies only its own views. The header shows the product name with the device name below
 - `device_button.h`: reboot button for Home Assistant (MQTT discovery), optionally reports the firmware version
 - `multipart.h`: extracts the file from an upload (ESP32 only). Test: `test/test_multipart.cpp`
 - `web_auth.h`: optional password protection for the web interface (HTTP Basic, hash only)
@@ -17,5 +19,5 @@ Use in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.2.0
+    https://github.com/dr-apple/xtreme-house-core.git#v0.2.1
 ```

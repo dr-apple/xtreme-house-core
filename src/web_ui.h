@@ -13,12 +13,13 @@
 //
 // Der Gerätecode muss liefern:
 //   var TXD = {de:{...}, en:{...}};        Texte des Geräts (Schlüssel wie in TXC, plus eigene)
+//   function DEV_NAME(c)                   Gerätename, wenn in der Konfiguration c keiner eingetragen ist
 //   var DEV_VIEWS = ["relais","status","einst"];   Reiter; "einst" ist die gemeinsame Einstellungsseite
 //   function devRender(v)                  zeichnet einen Reiter (außer "einst") in #view
 //   function devEinstCards()               gibt HTML der gerätespezifischen Einstellungskarten zurück
 //   function devEinstAfter()               lädt Werte in diese Karten nach dem Zeichnen
 // Gemeinsame Helfer: t(k), $(id), esc(s), api(methode, url, body), toast(msg), card(titel, html, offen),
-// setBrand(name), setTimer(fn, ms), restarting(msg), go(view).
+// setBrand(c) mit Konfiguration oder Name, setTimer(fn, ms), restarting(msg), go(view).
 //
 // Firmware-Routen (alle Geräte): GET /api/update/info, POST /api/update/check,
 // POST /api/update (Multipart, Feld "firmware"), POST /api/export, POST /api/import,
@@ -96,6 +97,8 @@ header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88
 .bar{max-width:820px;margin:0 auto;padding:12px 16px 0;display:flex;align-items:center;gap:12px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:18px;letter-spacing:-.01em}
 .brand .logo{height:34px;width:auto;display:block}
+#brandName{line-height:1.2;min-width:0}
+#brandName small{display:block;font-size:12px;font-weight:500;letter-spacing:0;color:var(--muted)}
 .spacer{flex:1}
 .pill{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;box-shadow:var(--shadow)}
 nav{max-width:820px;margin:0 auto;padding:10px 16px 12px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
@@ -231,6 +234,7 @@ de:{auto:"Auto",hell:"Hell",dunkel:"Dunkel",status:"Status",einst:"Einstellungen
  updGh:"Neue Version von GitHub installieren",updManuell:"Firmware-Datei (.bin) von Hand hochladen",installieren:"Hochladen und installieren",
  hochladen:"Wird installiert …",updateOk:"Update installiert. Das Gerät startet neu.",updateFehler:"Update fehlgeschlagen. Datei prüfen.",
  updPruefe:"Prüfe …",updErrGh:"Prüfung fehlgeschlagen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",
+ wlSuche:"WLAN suchen",wlLaeuft:"Suche WLANs …",wlKeine:"Keine WLANs gefunden.",wlStark:"stark",wlMittel:"mittel",wlSchwach:"schwach",wlOffen:"offen",
  rebootBtn:"Gerät neu starten",rebootHint:"Das Gerät startet neu und ist danach wieder erreichbar."},
 en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sicherung:"Backup",firmware:"Firmware",system:"System",
  speichern:"Save",gespeichert:"Saved.",fehler:"Error. Please try again.",offline:"Device not reachable",
@@ -243,6 +247,7 @@ en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sich
  updGh:"Install new version from GitHub",updManuell:"Upload firmware file (.bin) manually",installieren:"Upload and install",
  hochladen:"Installing …",updateOk:"Update installed. The device is restarting.",updateFehler:"Update failed. Check the file.",
  updPruefe:"Checking …",updErrGh:"Check failed",updVorhanden:"New version available",updAktuell:"Up to date",
+ wlSuche:"Search Wi-Fi",wlLaeuft:"Searching …",wlKeine:"No Wi-Fi networks found.",wlStark:"strong",wlMittel:"medium",wlSchwach:"weak",wlOffen:"open",
  rebootBtn:"Restart device",rebootHint:"The device restarts and is available again afterwards."}
 };
 
@@ -266,7 +271,15 @@ function api(method,url,body){
     return r.text().then(function(x){try{return x?JSON.parse(x):{};}catch(e){return {};}});
   });
 }
-function setBrand(name){var b=$("brandName");if(b)b.textContent=name||document.title;}
+// Oben steht immer der Produktname aus XH_P_TITLE, darunter der Gerätename. c ist die Konfiguration oder der Name.
+// Ohne eigenen Namen liefert DEV_NAME(c) aus dem Gerät den Namen, unter dem Home Assistant es führt
+function setBrand(c){
+  var b=$("brandName"),n;
+  if(!b)return;
+  if(typeof c==="string")c={name:c};
+  n=c?String(c.name||"").trim()||(typeof DEV_NAME==="function"&&DEV_NAME(c)):"";
+  b.innerHTML=esc(document.title)+'<small>'+esc(n||"\u00a0")+'</small>';
+}
 function setTimer(fn,ms){clearTimer();timer=setInterval(fn,ms);}
 function clearTimer(){if(timer){clearInterval(timer);timer=null;}}
 function card(titel,inhalt,offen){
@@ -287,8 +300,39 @@ function go(v){
   clearTimer();
   setNav();
   if(view==="einst")renderEinst(); else devRender(view);
+  api("GET","/api/config").then(setBrand).catch(function(){});
   window.scrollTo(0,0);
 }
+
+// ---------- WLAN-Suche (wifi_scan.h). ssid und pw sind die Kennungen der beiden Eingabefelder
+function wlanSuche(ssid,pw){
+  return '<div class="wide"><button class="btn sec" type="button" style="width:100%" data-wl="'+ssid+'">'+esc(t("wlSuche"))+'</button><div id="'+ssid+'L" data-pw="'+pw+'" style="display:grid;gap:6px;margin-top:8px"></div></div>';
+}
+function wlanStart(b){
+  var id=b.dataset.wl,n=0,out=function(h){if($(id+"L"))$(id+"L").innerHTML=h;},hint=function(k){return '<div class="hint">'+esc(t(k))+'</div>';};
+  var end=function(h){out(h);b.disabled=false;};
+  b.disabled=true;out(hint("wlLaeuft"));
+  // Im Setup-Netz reißt die Verbindung beim Suchen kurz ab, deshalb zählen Fehler nur als "noch nicht fertig"
+  var ask=function(q){
+    api("GET","/api/wifi"+q).catch(function(){return {run:true,lost:true};}).then(function(r){
+      if(!$(id+"L"))return;
+      if(r.run){if(++n>15)return end(hint("fehler"));return setTimeout(function(){ask(r.lost&&q?q:"");},1500);}
+      end(r.nets.length?r.nets.map(function(w){
+        return '<button class="btn sec" type="button" data-ws="'+esc(w.s)+'" data-wi="'+id+'" style="display:flex;justify-content:space-between;gap:10px;padding:10px 12px;text-align:left"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(w.s)+'</span><span style="color:var(--muted);font-weight:500;white-space:nowrap">'+
+          esc((w.e?"":t("wlOffen")+" · ")+t(w.r>-60?"wlStark":w.r>-75?"wlMittel":"wlSchwach"))+'</span></button>';
+      }).join(""):hint("wlKeine"));
+    });
+  };
+  ask("?new=1");
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button[data-wl]"),w=e.target.closest("button[data-ws]"),l;
+  if(b)return wlanStart(b);
+  if(!w)return;
+  l=$(w.dataset.wi+"L");
+  $(w.dataset.wi).value=w.dataset.ws;
+  $(l.dataset.pw).focus();l.innerHTML="";
+});
 
 // ---------- Einstellungen: gerätespezifische Karten, dann die gemeinsamen
 function renderEinst(){
@@ -297,7 +341,6 @@ function renderEinst(){
     card(t("firmware"),updateHtml(),false)+
     card(t("system"),'<div class="btns"><button class="btn bad" id="rebootBtn" type="button">'+esc(t("rebootBtn"))+'</button></div><div class="hint">'+esc(t("rebootHint"))+'</div>',false);
   devEinstAfter();
-  api("GET","/api/config").then(function(c){setBrand(c.name);}).catch(function(){});
   updPoll();
   setTimer(updPoll,2000);
 }
@@ -449,7 +492,7 @@ window.addEventListener("hashchange",function(){go((location.hash||"").slice(1))
 
 document.documentElement.lang=LANG;
 applyTheme();
-setBrand("");
+setBrand(null);  // bis go() den Namen geladen hat
 var start=normView((location.hash||"").slice(1));
 if(location.hash!=="#"+start)history.replaceState(null,"","#"+start);
 go(start);

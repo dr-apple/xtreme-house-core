@@ -7,8 +7,10 @@ Gemeinsame Firmware-Bausteine für xtreme-house-Module (ESP8266 und ESP32). Verw
 - `secure_io.h`: verschlüsselter Export/Import der Konfiguration (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256)
 - `trust_anchors.h`: TLS-Trust-Anker für GitHub
 - `github_update.h`: Versionsprüfung gegen GitHub-Releases, benötigt vor dem Include `#define UPD_REPO "owner/repo"`. `updAbort()` bricht eine laufende Prüfung ab, sie wird beim nächsten `updateTick()` nachgeholt
+- `wifi_scan.h`: WLAN-Suche für die Netzwerk-Einstellungen, die Liste zeigt `wlanSuche()` aus `web_ui.h`
+- `power_reset.h`: fünfmal kurz Strom aus und ein löscht das WLAN (nur ESP8266, braucht einen freien Flash-Sektor). Test: `test/test_power_reset.cpp`
 - `web_update.h`: Route `POST /api/update` für den Firmware-Upload, nach `github_update.h` einbinden. Abgebrochene Uploads werden verworfen, nur einer läuft gleichzeitig, optional prüft `?md5=` die Datei. Test: `test/upload.sh <firmware.bin>`
-- `web_ui.h`: gemeinsame Weboberfläche (Design, Kopfzeile, Reiter, Sprache, Sicherung, Firmware, Neustart); jedes Gerät liefert nur seine Ansichten
+- `web_ui.h`: gemeinsame Weboberfläche (Design, Kopfzeile, Reiter, Sprache, Sicherung, Firmware, Neustart); jedes Gerät liefert nur seine Ansichten. Die Kopfzeile zeigt den Produktnamen und darunter den Gerätenamen
 - `device_button.h`: Neustart-Knopf für Home Assistant (MQTT-Discovery), meldet auf Wunsch die Firmware-Version
 - `multipart.h`: holt die Datei aus einem Upload (nur ESP32). Test: `test/test_multipart.cpp`
 - `web_auth.h`: optionaler Passwortschutz der Weboberfläche (HTTP Basic, nur Hash gespeichert)
@@ -17,5 +19,5 @@ Einbindung in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.2.0
+    https://github.com/dr-apple/xtreme-house-core.git#v0.2.1
 ```
