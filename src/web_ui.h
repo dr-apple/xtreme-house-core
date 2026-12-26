@@ -14,7 +14,8 @@
 // Der Gerätecode muss liefern:
 //   var TXD = {de:{...}, en:{...}};        Texte des Geräts (Schlüssel wie in TXC, plus eigene)
 //   function DEV_NAME(c)                   Gerätename, wenn in der Konfiguration c keiner eingetragen ist
-//   var DEV_VIEWS = ["relais","status","einst"];   Reiter; "einst" ist die gemeinsame Einstellungsseite
+//   var DEV_VIEWS = ["relais","status","einst"];   Reiter; "einst" ist die gemeinsame Einstellungsseite,
+//                                          "plan" der gemeinsame Zeitplan (week_plan.h, braucht /api/plan)
 //   function devRender(v)                  zeichnet einen Reiter (außer "einst") in #view
 //   function devEinstCards()               gibt HTML der gerätespezifischen Einstellungskarten zurück
 //   function devEinstAfter()               lädt Werte in diese Karten nach dem Zeichnen
@@ -105,6 +106,10 @@ nav{max-width:820px;margin:0 auto;padding:10px 16px 12px;display:flex;gap:6px;ov
 nav::-webkit-scrollbar{display:none}
 nav a{flex:0 0 auto;text-decoration:none;color:var(--muted);padding:7px 14px;border-radius:999px;font-size:15px;font-weight:550}
 nav a.on{background:var(--accent);color:var(--accent-ink)}
+@media(max-width:460px){nav{gap:2px;padding-left:12px;padding-right:12px}nav a{padding:7px 10px}}
+.seg.days{display:flex;flex-wrap:nowrap}
+.seg.days button{flex:1;padding:8px 0}
+.seg.days button.on{background:var(--accent);color:var(--accent-ink)}
 h1{font-size:28px;letter-spacing:-.02em;margin:22px 4px 4px}
 .sub{color:var(--muted);margin:0 4px 18px;font-size:15px}
 .banner{margin:14px 0;padding:12px 14px;border-radius:14px;background:var(--accent-soft);color:var(--text);font-size:15px}
@@ -235,6 +240,8 @@ de:{auto:"Auto",hell:"Hell",dunkel:"Dunkel",status:"Status",einst:"Einstellungen
  hochladen:"Wird installiert …",updateOk:"Update installiert. Das Gerät startet neu.",updateFehler:"Update fehlgeschlagen. Datei prüfen.",
  updPruefe:"Prüfe …",updErrGh:"Prüfung fehlgeschlagen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",
  wlSuche:"WLAN suchen",wlLaeuft:"Suche WLANs …",wlKeine:"Keine WLANs gefunden.",wlStark:"stark",wlMittel:"mittel",wlSchwach:"schwach",wlOffen:"offen",
+ plan:"Zeitplan",plUhr:"Zeitschaltuhr",plHint:"Läuft im Gerät, auch ohne Home Assistant und ohne WLAN. Nach einem Stromausfall braucht das Gerät einmal WLAN für die Uhrzeit, Verpasstes holt es nicht nach.",plLeer:"Noch keine Schaltzeiten.",plNeu:"Schaltzeit hinzufügen",plZeit:"Uhrzeit",plAkt:"Aktion",plKanal:"Kanal",plWert:"Wert (%)",plWeg:"Löschen",plNaechste:"Nächste Schaltung",plKeine:"keine",plPause:"pausiert",plHeute:"heute",plMorgen:"morgen",plOhneZeit:"Das Gerät kennt die Uhrzeit noch nicht. Bis dahin schaltet der Zeitplan nicht.",plPasst:"Passt nicht zur jetzigen Betriebsart und wird übersprungen.",plTage:"Bitte mindestens einen Wochentag wählen.",plVoll:"Mehr Schaltzeiten passen nicht in das Gerät.",
+ plTag:["Mo","Di","Mi","Do","Fr","Sa","So"],plA:{off:"Aus",on:"An",open:"Auf",close:"Zu",pos:"Position",dim:"Helligkeit"},
  rebootBtn:"Gerät neu starten",rebootHint:"Das Gerät startet neu und ist danach wieder erreichbar."},
 en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sicherung:"Backup",firmware:"Firmware",system:"System",
  speichern:"Save",gespeichert:"Saved.",fehler:"Error. Please try again.",offline:"Device not reachable",
@@ -248,6 +255,8 @@ en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sich
  hochladen:"Installing …",updateOk:"Update installed. The device is restarting.",updateFehler:"Update failed. Check the file.",
  updPruefe:"Checking …",updErrGh:"Check failed",updVorhanden:"New version available",updAktuell:"Up to date",
  wlSuche:"Search Wi-Fi",wlLaeuft:"Searching …",wlKeine:"No Wi-Fi networks found.",wlStark:"strong",wlMittel:"medium",wlSchwach:"weak",wlOffen:"open",
+ plan:"Schedule",plUhr:"Timer",plHint:"Runs in the device, even without Home Assistant and Wi-Fi. After a power failure the device needs Wi-Fi once to get the time, missed times are not caught up.",plLeer:"No switching times yet.",plNeu:"Add switching time",plZeit:"Time",plAkt:"Action",plKanal:"Channel",plWert:"Value (%)",plWeg:"Delete",plNaechste:"Next switching",plKeine:"none",plPause:"paused",plHeute:"today",plMorgen:"tomorrow",plOhneZeit:"The device does not know the time yet. Until then the schedule does not switch.",plPasst:"Does not fit the current mode and is skipped.",plTage:"Please choose at least one weekday.",plVoll:"The device cannot store more switching times.",
+ plTag:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],plA:{off:"Off",on:"On",open:"Open",close:"Close",pos:"Position",dim:"Brightness"},
  rebootBtn:"Restart device",rebootHint:"The device restarts and is available again afterwards."}
 };
 
@@ -299,7 +308,7 @@ function go(v){
   view=normView(v);
   clearTimer();
   setNav();
-  if(view==="einst")renderEinst(); else devRender(view);
+  if(view==="einst")renderEinst(); else if(view==="plan")renderPlan(); else devRender(view);
   api("GET","/api/config").then(setBrand).catch(function(){});
   window.scrollTo(0,0);
 }
@@ -332,6 +341,79 @@ document.addEventListener("click",function(e){
   l=$(w.dataset.wi+"L");
   $(w.dataset.wi).value=w.dataset.ws;
   $(l.dataset.pw).focus();l.innerHTML="";
+});
+
+// ---------- Zeitplan (week_plan.h): Reiter "plan" in DEV_VIEWS, Daten von /api/plan
+var PL=null;
+function renderPlan(){
+  $("view").innerHTML='<h1>'+esc(t("plan"))+'</h1><div id="plHead"></div><div id="plBody"><div class="empty">…</div></div>';
+  planLoad(true);
+  setTimer(function(){planLoad(false);},10000);
+}
+function planLoad(all){
+  return api("GET","/api/plan").then(function(p){
+    if(!$("plHead"))return;
+    if(all||!PL)PL=p;else ["on","next","time"].forEach(function(k){PL[k]=p[k];});  // Eingaben beim Nachladen nicht überschreiben
+    planHead(p);if(all)planDraw();
+  }).catch(function(e){if($("plHead")&&!(e&&e.message==="HTTP 503"))$("plHead").innerHTML='<div class="banner">'+esc(t("offline"))+'</div>';});
+}
+function planHead(p){
+  var x=p.next?p.slots[p.next[0]]:null,c=x&&planCh(x.c),n=!p.on?t("plPause"):!x?t("plKeine"):
+    (p.next[1]===0?t("plHeute"):p.next[1]===1?t("plMorgen"):t("plTag")[(p.wd+p.next[1])%7])+" "+x.t+" "+(PL.ch.length>1&&c?c.n+" ":"")+t("plA")[x.a]+(x.v===undefined?"":" "+x.v+" %");
+  $("plHead").innerHTML=(p.time?"":'<div class="banner">'+esc(t("plOhneZeit"))+'</div>')+
+    '<div class="card" style="margin:14px 0"><div class="row"><div style="flex:1;min-width:0"><h3>'+esc(t("plUhr"))+'</h3><div class="kind">'+esc(t("plNaechste"))+': '+esc(n)+'</div></div>'+
+    '<button class="switch" role="switch" type="button" id="plOn" aria-checked="'+!!p.on+'" aria-label="'+esc(t("plUhr"))+'"></button></div><div class="hint">'+esc(t("plHint"))+'</div></div>';
+}
+function planCh(c){return PL.ch.filter(function(x){return x.c===c;})[0];}
+function planDraw(){
+  var h=PL.slots.map(function(x,i){
+    var c=planCh(x.c),acts=c?c.a.slice():[],fit=acts.indexOf(x.a)>=0,at=' data-pi="'+i+'" data-pk="';
+    if(!fit)acts.push(x.a);
+    return '<div class="card'+(x.on?"":" chan off")+'"><div class="row" style="margin-bottom:10px"><div style="flex:1;min-width:0"><label>'+esc(t("plZeit"))+'</label><input type="time" required value="'+esc(x.t)+'"'+at+'t"></div>'+
+      '<button class="switch" role="switch" type="button" aria-checked="'+!!x.on+'" aria-label="'+esc(t("plUhr")+" "+x.t)+'"'+at+'on"></button></div>'+
+      '<div class="seg days">'+t("plTag").map(function(d,k){return '<button type="button" aria-pressed="'+!!(x.d>>k&1)+'" class="'+(x.d>>k&1?"on":"")+'" data-day="'+k+'"'+at+'d">'+esc(d)+'</button>';}).join("")+'</div>'+
+      '<div class="fields">'+(PL.ch.length>1||!c?'<div><label>'+esc(t("plKanal"))+'</label><select'+at+'c">'+PL.ch.concat(c?[]:[{c:x.c,n:x.c}]).map(function(o){return '<option value="'+o.c+'"'+(o.c===x.c?" selected":"")+'>'+esc(o.n)+'</option>';}).join("")+'</select></div>':"")+
+      '<div><label>'+esc(t("plAkt"))+'</label><select'+at+'a">'+acts.map(function(a){return '<option value="'+a+'"'+(a===x.a?" selected":"")+'>'+esc(t("plA")[a])+'</option>';}).join("")+'</select></div>'+
+      (x.a==="pos"||x.a==="dim"?'<div><label>'+esc(t("plWert"))+'</label><input type="number" min="0" max="100" value="'+x.v+'"'+at+'v"></div>':"")+'</div>'+
+      (fit?"":'<div class="hint">'+esc(t("plPasst"))+'</div>')+
+      '<div class="btns" style="margin-top:12px;grid-template-columns:1fr"><button class="btn sec" type="button"'+at+'del">'+esc(t("plWeg"))+'</button></div></div>';
+  }).join("");
+  $("plBody").innerHTML=(h?'<div class="stack">'+h+'</div>':'<div class="empty">'+esc(t("plLeer"))+'</div>')+
+    '<div class="btns" style="margin-top:14px;grid-template-columns:1fr 1fr"><button class="btn sec" type="button" id="plAdd">'+esc(t("plNeu"))+'</button><button class="btn" type="button" id="plSave">'+esc(t("speichern"))+'</button></div>';
+}
+function planSave(b){
+  if(PL.slots.some(function(x){return !x.d;}))return toast(t("plTage"));
+  if(PL.slots.some(function(x){return !/^\d\d:\d\d$/.test(x.t);}))return toast(t("plZeit")+"?");
+  b.disabled=true;
+  api("POST","/api/plan",{slots:PL.slots}).then(function(){toast(t("gespeichert"));setTimeout(function(){if($("plHead"))planLoad(true);},700);})
+    .catch(function(){toast(t("fehler"));b.disabled=false;});
+}
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button"),k,x;
+  if(!b||!PL||view!=="plan")return;
+  if(b.id==="plOn"){b.disabled=true;api("POST","/api/plan",{on:!PL.on}).catch(function(){toast(t("fehler"));}).then(function(){setTimeout(function(){planLoad(false);},500);});return;}
+  if(b.id==="plSave")return planSave(b);
+  if(b.id==="plAdd"){
+    if(PL.slots.length>=PL.max)return toast(t("plVoll"));
+    if(!PL.ch.length)return toast(t("plKeine"));
+    PL.slots.push({on:true,d:31,t:"07:00",c:PL.ch[0].c,a:PL.ch[0].a[0]});return planDraw();
+  }
+  k=b.dataset.pk;x=PL.slots[+b.dataset.pi];
+  if(!k||!x)return;
+  if(k==="d")x.d^=1<<+b.dataset.day;
+  else if(k==="on")x.on=!x.on;
+  else if(k==="del")PL.slots.splice(+b.dataset.pi,1);
+  planDraw();
+});
+document.addEventListener("change",function(e){
+  var el=e.target,k=el.dataset&&el.dataset.pk,x=PL&&PL.slots[+(el.dataset||{}).pi],c;
+  if(!k||!x)return;
+  if(k==="t"){x.t=el.value.slice(0,5);return;}
+  if(k==="v"){x.v=el.value=Math.min(100,Math.max(0,Math.round(+el.value||0)));return;}
+  if(k==="c"){x.c=+el.value;c=planCh(x.c);if(c&&c.a.indexOf(x.a)<0)x.a=c.a[0];}
+  else x.a=el.value;
+  if(x.a==="pos"||x.a==="dim"){if(x.v===undefined)x.v=50;}else delete x.v;
+  planDraw();
 });
 
 // ---------- Einstellungen: gerätespezifische Karten, dann die gemeinsamen

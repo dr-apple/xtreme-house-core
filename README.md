@@ -13,11 +13,12 @@ Shared firmware building blocks for xtreme house modules (ESP8266 and ESP32). Us
 - `web_ui.h`: shared web interface (design, header, tabs, language, backup, firmware, restart); each device supplies only its own views. The header shows the product name with the device name below
 - `device_button.h`: reboot button for Home Assistant (MQTT discovery), optionally reports the firmware version
 - `multipart.h`: extracts the file from an upload (ESP32 only). Test: `test/test_multipart.cpp`
+- `week_plan.h`: weekly timer with 16 switching times, checks and stores the plan as JSON, handles daylight saving time. `web_ui.h` provides the tab for it (view `plan`, needs `/api/plan`). Test: `test/test_week_plan.cpp`
 - `web_auth.h`: optional password protection for the web interface (HTTP Basic, hash only)
 
 Use in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.2.1
+    https://github.com/dr-apple/xtreme-house-core.git#v0.3.0
 ```

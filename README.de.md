@@ -13,11 +13,12 @@ Gemeinsame Firmware-Bausteine für xtreme-house-Module (ESP8266 und ESP32). Verw
 - `web_ui.h`: gemeinsame Weboberfläche (Design, Kopfzeile, Reiter, Sprache, Sicherung, Firmware, Neustart); jedes Gerät liefert nur seine Ansichten. Die Kopfzeile zeigt den Produktnamen und darunter den Gerätenamen
 - `device_button.h`: Neustart-Knopf für Home Assistant (MQTT-Discovery), meldet auf Wunsch die Firmware-Version
 - `multipart.h`: holt die Datei aus einem Upload (nur ESP32). Test: `test/test_multipart.cpp`
+- `week_plan.h`: Zeitschaltuhr mit 16 Schaltzeiten je Wochentag, prüft und speichert den Plan als JSON, kennt Sommer- und Winterzeit. Den Reiter dazu liefert `web_ui.h` (Ansicht `plan`, braucht `/api/plan`). Test: `test/test_week_plan.cpp`
 - `web_auth.h`: optionaler Passwortschutz der Weboberfläche (HTTP Basic, nur Hash gespeichert)
 
 Einbindung in PlatformIO:
 
 ```ini
 lib_deps =
-    https://github.com/dr-apple/xtreme-house-core.git#v0.2.1
+    https://github.com/dr-apple/xtreme-house-core.git#v0.3.0
 ```
