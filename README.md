@@ -7,6 +7,7 @@ Shared firmware building blocks for xtreme house modules (ESP8266 and ESP32). Us
 - `secure_io.h`: encrypted config export/import (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256)
 - `trust_anchors.h`: TLS trust anchors for GitHub
 - `github_update.h`: release check against GitHub, requires `#define UPD_REPO "owner/repo"` before the include. `updAbort()` cancels a running check, the next `updateTick()` repeats it. On the ESP8266 a check only starts once no web connection is open and enough memory is free, and the web server accepts only a few connections meanwhile (from 0.3.3). `#define UPD_TLS_STACK 7200` before the include provides a larger stack for the encryption, needed with a hardware timer
+- `clock_keep.h`: keeps the time across restart, update and crash (ESP8266, from 0.3.5). The schedule keeps running without Wi-Fi, only a power failure clears the time
 - `wifi_rescue.h`: `xhWifiRescue(known, idle)` reports when the device has not found its way back to the Wi-Fi for 10 minutes and needs a restart (ESP8266, from 0.3.4). It waits while someone is connected to the setup network
 - `wifi_scan.h`: Wi-Fi search for the network settings, `wlanSuche()` from `web_ui.h` shows the list
 - `power_reset.h`: switching the power off and on five times deletes the Wi-Fi credentials (ESP8266 only, needs a free flash sector). Test: `test/test_power_reset.cpp`
