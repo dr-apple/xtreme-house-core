@@ -69,6 +69,10 @@ int main() {
     c.tick(P, at(2026, 12, 28, 6, 45), f); c.tick(P, at(2026, 12, 28, 6, 44, 58), f); c.tick(P, at(2026, 12, 28, 6, 45, 2), f); OK(n == 1); }
   { XhPlanClock c; c.tick(P, at(2026, 12, 28, 3, 0), [](const XhSlot &) {}); c.tick(P, at(2026, 12, 28, 12, 0), [](const XhSlot &) { OK(false); }); OK(c.last == xhLocalMinute(at(2026, 12, 28, 12, 0))); }
   { XhPlanClock c; c.tick(P, 100, [](const XhSlot &) { OK(false); }); OK(c.last == 0); }
+  // Aktion „send“ der IR Bridge, Kanäle bis 99
+  OK(parse(R"({"slots":[{"d":1,"t":"18:00","c":99,"a":"send"}]})", 99) && P.slot[0].act == XP_SEND);
+  OK(strstr(xhPlanJson(P).c_str(), "\"c\":99,\"a\":\"send\"}"));
+  OK(!parse(R"({"slots":[{"d":1,"t":"18:00","c":100,"a":"send"}]})", 99));
   // Zeitumstellung: 02:30 am 28.3.2027 fehlt, am 31.10.2027 gibt es sie zweimal. Beides genau einmal schalten
   parse(R"({"on":true,"slots":[{"d":127,"t":"02:30","c":1,"a":"on"},{"d":127,"t":"03:00","c":1,"a":"off"},{"d":127,"t":"01:59","c":1,"a":"on"}]})");
   { XhPlanClock c; std::vector<time_t> w; OK(run(c, at(2027, 3, 28, 0, 0), at(2027, 3, 28, 6, 0), 5, &w) == 3); OK(localtime(&w[1])->tm_hour == 3); }

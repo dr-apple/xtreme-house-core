@@ -2,7 +2,7 @@
 // Das Gerät speichert XhPlan (EEPROM), ruft regelmäßig XhPlanClock::tick() auf und führt die fälligen Schaltzeiten aus.
 // Web und MQTT benutzen dasselbe JSON:
 //   {"on":true,"slots":[{"on":true,"d":31,"t":"06:45","c":1,"a":"open"},{"on":true,"d":96,"t":"08:00","c":1,"a":"pos","v":50}]}
-//   d = Wochentage als Bits (1 = Mo … 64 = So), c = Kanal, a = off, on, open, close, pos oder dim, v = 0..100 (nur pos und dim)
+//   d = Wochentage als Bits (1 = Mo … 64 = So), c = Kanal, a = off, on, open, close, pos, dim oder send, v = 0..100 (nur pos und dim)
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -10,8 +10,8 @@
 
 static const uint8_t XH_PLAN_MAX = 16;
 static const uint32_t XH_PLAN_MAGIC = 0x504C4E31;  // "PLN1"
-enum XhPlanAct : uint8_t { XP_OFF, XP_ON, XP_OPEN, XP_CLOSE, XP_POS, XP_DIM, XP_ACTS };
-static const char *const XP_KEY[XP_ACTS] = {"off", "on", "open", "close", "pos", "dim"};
+enum XhPlanAct : uint8_t { XP_OFF, XP_ON, XP_OPEN, XP_CLOSE, XP_POS, XP_DIM, XP_SEND, XP_ACTS };
+static const char *const XP_KEY[XP_ACTS] = {"off", "on", "open", "close", "pos", "dim", "send"};
 
 struct XhSlot {
   uint16_t min;  // Minuten seit Mitternacht

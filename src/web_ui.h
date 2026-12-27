@@ -241,7 +241,7 @@ de:{auto:"Auto",hell:"Hell",dunkel:"Dunkel",status:"Status",einst:"Einstellungen
  updPruefe:"Prüfe …",updErrGh:"Prüfung fehlgeschlagen",updVorhanden:"Neue Version verfügbar",updAktuell:"Aktuell",
  wlSuche:"WLAN suchen",wlLaeuft:"Suche WLANs …",wlKeine:"Keine WLANs gefunden.",wlStark:"stark",wlMittel:"mittel",wlSchwach:"schwach",wlOffen:"offen",
  plan:"Zeitplan",plUhr:"Zeitschaltuhr",plHint:"Läuft im Gerät, auch ohne Home Assistant und ohne WLAN. Nach einem Stromausfall braucht das Gerät einmal WLAN für die Uhrzeit, Verpasstes holt es nicht nach.",plLeer:"Noch keine Schaltzeiten.",plNeu:"Schaltzeit hinzufügen",plZeit:"Uhrzeit",plAkt:"Aktion",plKanal:"Kanal",plWert:"Wert (%)",plWeg:"Löschen",plNaechste:"Nächste Schaltung",plKeine:"keine",plPause:"pausiert",plHeute:"heute",plMorgen:"morgen",plOhneZeit:"Das Gerät kennt die Uhrzeit noch nicht. Bis dahin schaltet der Zeitplan nicht.",plPasst:"Passt nicht zur jetzigen Betriebsart und wird übersprungen.",plTage:"Bitte mindestens einen Wochentag wählen.",plVoll:"Mehr Schaltzeiten passen nicht in das Gerät.",
- plTag:["Mo","Di","Mi","Do","Fr","Sa","So"],plA:{off:"Aus",on:"An",open:"Auf",close:"Zu",pos:"Position",dim:"Helligkeit"},
+ plTag:["Mo","Di","Mi","Do","Fr","Sa","So"],plA:{off:"Aus",on:"An",open:"Auf",close:"Zu",pos:"Position",dim:"Helligkeit",send:"Senden"},
  rebootBtn:"Gerät neu starten",rebootHint:"Das Gerät startet neu und ist danach wieder erreichbar."},
 en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sicherung:"Backup",firmware:"Firmware",system:"System",
  speichern:"Save",gespeichert:"Saved.",fehler:"Error. Please try again.",offline:"Device not reachable",
@@ -256,7 +256,7 @@ en:{auto:"Auto",hell:"Light",dunkel:"Dark",status:"Status",einst:"Settings",sich
  updPruefe:"Checking …",updErrGh:"Check failed",updVorhanden:"New version available",updAktuell:"Up to date",
  wlSuche:"Search Wi-Fi",wlLaeuft:"Searching …",wlKeine:"No Wi-Fi networks found.",wlStark:"strong",wlMittel:"medium",wlSchwach:"weak",wlOffen:"open",
  plan:"Schedule",plUhr:"Timer",plHint:"Runs in the device, even without Home Assistant and Wi-Fi. After a power failure the device needs Wi-Fi once to get the time, missed times are not caught up.",plLeer:"No switching times yet.",plNeu:"Add switching time",plZeit:"Time",plAkt:"Action",plKanal:"Channel",plWert:"Value (%)",plWeg:"Delete",plNaechste:"Next switching",plKeine:"none",plPause:"paused",plHeute:"today",plMorgen:"tomorrow",plOhneZeit:"The device does not know the time yet. Until then the schedule does not switch.",plPasst:"Does not fit the current mode and is skipped.",plTage:"Please choose at least one weekday.",plVoll:"The device cannot store more switching times.",
- plTag:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],plA:{off:"Off",on:"On",open:"Open",close:"Close",pos:"Position",dim:"Brightness"},
+ plTag:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],plA:{off:"Off",on:"On",open:"Open",close:"Close",pos:"Position",dim:"Brightness",send:"Send"},
  rebootBtn:"Restart device",rebootHint:"The device restarts and is available again afterwards."}
 };
 
@@ -359,7 +359,7 @@ function planLoad(all){
 }
 function planHead(p){
   var x=p.next?p.slots[p.next[0]]:null,c=x&&planCh(x.c),n=!p.on?t("plPause"):!x?t("plKeine"):
-    (p.next[1]===0?t("plHeute"):p.next[1]===1?t("plMorgen"):t("plTag")[(p.wd+p.next[1])%7])+" "+x.t+" "+(PL.ch.length>1&&c?c.n+" ":"")+t("plA")[x.a]+(x.v===undefined?"":" "+x.v+" %");
+    (p.next[1]===0?t("plHeute"):p.next[1]===1?t("plMorgen"):t("plTag")[(p.wd+p.next[1])%7])+" "+x.t+" "+((PL.ch.length>1||x.a==="send")&&c?c.n+" ":"")+(x.a==="send"?"":t("plA")[x.a])+(x.v===undefined?"":" "+x.v+" %");
   $("plHead").innerHTML=(p.time?"":'<div class="banner">'+esc(t("plOhneZeit"))+'</div>')+
     '<div class="card" style="margin:14px 0"><div class="row"><div style="flex:1;min-width:0"><h3>'+esc(t("plUhr"))+'</h3><div class="kind">'+esc(t("plNaechste"))+': '+esc(n)+'</div></div>'+
     '<button class="switch" role="switch" type="button" id="plOn" aria-checked="'+!!p.on+'" aria-label="'+esc(t("plUhr"))+'"></button></div><div class="hint">'+esc(t("plHint"))+'</div></div>';
@@ -373,7 +373,7 @@ function planDraw(){
       '<button class="switch" role="switch" type="button" aria-checked="'+!!x.on+'" aria-label="'+esc(t("plUhr")+" "+x.t)+'"'+at+'on"></button></div>'+
       '<div class="seg days">'+t("plTag").map(function(d,k){return '<button type="button" aria-pressed="'+!!(x.d>>k&1)+'" class="'+(x.d>>k&1?"on":"")+'" data-day="'+k+'"'+at+'d">'+esc(d)+'</button>';}).join("")+'</div>'+
       '<div class="fields">'+(PL.ch.length>1||!c?'<div><label>'+esc(t("plKanal"))+'</label><select'+at+'c">'+PL.ch.concat(c?[]:[{c:x.c,n:x.c}]).map(function(o){return '<option value="'+o.c+'"'+(o.c===x.c?" selected":"")+'>'+esc(o.n)+'</option>';}).join("")+'</select></div>':"")+
-      '<div><label>'+esc(t("plAkt"))+'</label><select'+at+'a">'+acts.map(function(a){return '<option value="'+a+'"'+(a===x.a?" selected":"")+'>'+esc(t("plA")[a])+'</option>';}).join("")+'</select></div>'+
+      (fit&&x.a==="send"?"":'<div><label>'+esc(t("plAkt"))+'</label><select'+at+'a">'+acts.map(function(a){return '<option value="'+a+'"'+(a===x.a?" selected":"")+'>'+esc(t("plA")[a])+'</option>';}).join("")+'</select></div>')+
       (x.a==="pos"||x.a==="dim"?'<div><label>'+esc(t("plWert"))+'</label><input type="number" min="0" max="100" value="'+x.v+'"'+at+'v"></div>':"")+'</div>'+
       (fit?"":'<div class="hint">'+esc(t("plPasst"))+'</div>')+
       '<div class="btns" style="margin-top:12px;grid-template-columns:1fr"><button class="btn sec" type="button"'+at+'del">'+esc(t("plWeg"))+'</button></div></div>';
