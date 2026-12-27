@@ -89,22 +89,34 @@ static uint8_t updWebOpen() {
 // Loch, und der Speicher ist dafür zu knapp
 static uint32_t *updTlsStack = nullptr;  // nur während der Prüfung gesetzt
 #ifdef UPD_TLS_STACK
+extern "C" uint32_t stack_thunk_refcnt;
 class UpdTlsStack {
  public:
   UpdTlsStack() {
+    if (stack_thunk_refcnt) return;
     uint32_t *p = (uint32_t *)malloc(UPD_TLS_STACK);
-    stack_thunk_add_ref();
-    if (!p) return;  // dann bleibt der kleine
+    if (!p) return;  // dann legt die Bibliothek ihren kleinen an
     for (uint32_t i = 0; i < UPD_TLS_STACK / 4; i++) p[i] = 0xdeadbeef;
-    free(stack_thunk_ptr);
+    // Selbst eintragen statt stack_thunk_add_ref(): das legt immer einen eigenen an und bricht hart ab, wenn daneben
+    // kein Platz mehr ist
     stack_thunk_ptr = updTlsStack = p;
     stack_thunk_top = p + UPD_TLS_STACK / 4 - 1;
+    stack_thunk_save = nullptr;
+    stack_thunk_refcnt = 1;
   }
   ~UpdTlsStack() {
+    if (!updTlsStack) return;
     stack_thunk_del_ref();
     updTlsStack = nullptr;
   }
 };
+
+// Nach einem Absturz mit laufendem Hardware-Timer kam ein Gerät nicht mehr hoch und musste stromlos gemacht werden.
+// Deshalb den Timer anhalten, bevor die Bibliothek neu startet
+extern "C" void custom_crash_callback(struct rst_info *, uint32_t, uint32_t) {
+  timer1_disable();
+  timer1_detachInterrupt();
+}
 #endif
 
 // Passen alle großen Stücke der Verschlüsselung in den Speicher? Die Bibliothek prüft das nicht und stürzt sonst ab
