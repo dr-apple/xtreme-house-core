@@ -145,11 +145,11 @@ static bool updReady() {
   if (!open) {
     busySince = 0;
     if (!quietSince) quietSince = millis() | 1;
-    if (millis() - quietSince < 300) return false;
+    if ((int32_t)(millis() - quietSince) < 300) return false;
   } else {
     quietSince = 0;
     if (!busySince) busySince = millis() | 1;
-    if (open > 1 || millis() - busySince < 10000) return false;
+    if (open > 1 || (int32_t)(millis() - busySince) < 10000) return false;
   }
   // Reste geschlossener Verbindungen belegen bis zu zwei Minuten lang verstreute Stücke im Speicher
   while (tcp_tw_pcbs) tcp_abort(tcp_tw_pcbs);
