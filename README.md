@@ -6,7 +6,7 @@ Shared firmware building blocks for xtreme house modules (ESP8266 and ESP32). Us
 
 - `secure_io.h`: encrypted config export/import (PBKDF2-HMAC-SHA256, AES-256-CTR, HMAC-SHA256)
 - `trust_anchors.h`: TLS trust anchors for GitHub
-- `github_update.h`: release check against GitHub, requires `#define UPD_REPO "owner/repo"` before the include. `updAbort()` cancels a running check, the next `updateTick()` repeats it
+- `github_update.h`: release check against GitHub, requires `#define UPD_REPO "owner/repo"` before the include. `updAbort()` cancels a running check, the next `updateTick()` repeats it. During a check the web server accepts at most two connections at a time (ESP8266, from 0.3.1), otherwise memory runs out
 - `wifi_scan.h`: Wi-Fi search for the network settings, `wlanSuche()` from `web_ui.h` shows the list
 - `power_reset.h`: switching the power off and on five times deletes the Wi-Fi credentials (ESP8266 only, needs a free flash sector). Test: `test/test_power_reset.cpp`
 - `web_update.h`: route `POST /api/update` for firmware uploads, include after `github_update.h`. Aborted uploads are discarded, only one runs at a time, `?md5=` optionally verifies the file. Test: `test/upload.sh <firmware.bin>`

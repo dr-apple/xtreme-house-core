@@ -8,6 +8,7 @@
 #include <WiFiClientSecureBearSSL.h>
 #include <Updater.h>
 #include <ArduinoJson.h>
+#include <Ticker.h>
 #include <lwip/priv/tcp_priv.h>
 #include "trust_anchors.h"
 
@@ -68,7 +69,59 @@ static void updAbort() {
   }
 }
 
+// Während der Prüfung sind nur etwa 7 KB frei, jede Web-Verbindung braucht rund 2 KB. Öffnet ein Browser mehrere
+// gleichzeitig, lief der Speicher voll und das Gerät startete neu. Deshalb nimmt der Webserver so lange höchstens
+// zwei an. Weitere Anfragen bleiben ohne Antwort, der Browser wiederholt sie von selbst nach einer Sekunde
+#ifndef XH_WEB_PORT
+#define XH_WEB_PORT 80
+#endif
+class UpdWebLimit {
+ public:
+  UpdWebLimit() {
+    listener_ = find();
+    if (!listener_) return;
+    accept_ = listener_->accept;
+    backlog_ = listener_->backlog;
+    listener_->accept = onAccept;
+    limit();
+    ticker_.attach_ms(20, limit);
+  }
+  ~UpdWebLimit() {
+    ticker_.detach();
+    if (listener_ && find() == listener_ && listener_->accept == onAccept) {
+      listener_->accept = accept_;
+      listener_->backlog = backlog_;
+    }
+    listener_ = nullptr;
+  }
+
+ private:
+  static tcp_pcb_listen *find() {
+    for (tcp_pcb_listen *l = tcp_listen_pcbs.listen_pcbs; l; l = l->next)
+      if (l->local_port == XH_WEB_PORT) return l;
+    return nullptr;
+  }
+  static void limit() {
+    uint8_t open = 0;
+    for (tcp_pcb *p = tcp_active_pcbs; p; p = p->next)
+      open += p->local_port == XH_WEB_PORT && (p->state == SYN_RCVD || p->state == ESTABLISHED || p->state == CLOSE_WAIT);
+    if (listener_) listener_->backlog = open < 2 ? 1 : 0;  // 0: neue Verbindungen übergehen
+  }
+  static err_t onAccept(void *arg, tcp_pcb *pcb, err_t err) {
+    limit();
+    return accept_(arg, pcb, err);
+  }
+  Ticker ticker_;
+  static tcp_pcb_listen *listener_;
+  static tcp_accept_fn accept_;
+  static uint8_t backlog_;
+};
+tcp_pcb_listen *UpdWebLimit::listener_ = nullptr;
+tcp_accept_fn UpdWebLimit::accept_ = nullptr;
+uint8_t UpdWebLimit::backlog_ = 0xff;
+
 static bool updCheck() {
+  UpdWebLimit webLimit;
   updState = "checking";
   updErr = "";
   updAvail = false;
