@@ -7,6 +7,7 @@
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
 #include <Updater.h>
+#include <StackThunk.h>
 #include <ArduinoJson.h>
 #include <Ticker.h>
 #include <lwip/priv/tcp_priv.h>
@@ -69,22 +70,94 @@ static void updAbort() {
   }
 }
 
-// Während der Prüfung sind nur etwa 7 KB frei, jede Web-Verbindung braucht rund 2 KB. Öffnet ein Browser mehrere
-// gleichzeitig, lief der Speicher voll und das Gerät startete neu. Deshalb nimmt der Webserver so lange höchstens
-// zwei an. Weitere Anfragen bleiben ohne Antwort, der Browser wiederholt sie von selbst nach einer Sekunde
+// Während der Prüfung sind je nach Gerät nur 5 bis 7 KB frei, jede Web-Verbindung braucht rund 2 KB. Öffnet ein Browser
+// mehrere gleichzeitig, lief der Speicher voll und das Gerät startete neu. Deshalb beginnt die Prüfung erst, wenn keine
+// Web-Verbindung offen ist (updateTick), und der Webserver nimmt bis zum Ende nur an, was in den Speicher passt.
+// Weitere Anfragen bleiben ohne Antwort, der Browser wiederholt sie von selbst nach etwa einer Sekunde
 #ifndef XH_WEB_PORT
 #define XH_WEB_PORT 80
 #endif
+static uint8_t updWebOpen() {
+  uint8_t n = 0;
+  for (tcp_pcb *p = tcp_active_pcbs; p; p = p->next)
+    n += p->local_port == XH_WEB_PORT && (p->state == SYN_RCVD || p->state == ESTABLISHED || p->state == CLOSE_WAIT);
+  return n;
+}
+
+// Stapel für die Verschlüsselung. Firmware mit Hardware-Timer braucht mehr als die 6200 Byte der Bibliothek und setzt
+// vor dem Einbinden #define UPD_TLS_STACK 7200. Er wird vor allem anderen angelegt, ein späterer Tausch hinterließe ein
+// Loch, und der Speicher ist dafür zu knapp
+static uint32_t *updTlsStack = nullptr;  // nur während der Prüfung gesetzt
+#ifdef UPD_TLS_STACK
+class UpdTlsStack {
+ public:
+  UpdTlsStack() {
+    uint32_t *p = (uint32_t *)malloc(UPD_TLS_STACK);
+    stack_thunk_add_ref();
+    if (!p) return;  // dann bleibt der kleine
+    for (uint32_t i = 0; i < UPD_TLS_STACK / 4; i++) p[i] = 0xdeadbeef;
+    free(stack_thunk_ptr);
+    stack_thunk_ptr = updTlsStack = p;
+    stack_thunk_top = p + UPD_TLS_STACK / 4 - 1;
+  }
+  ~UpdTlsStack() {
+    stack_thunk_del_ref();
+    updTlsStack = nullptr;
+  }
+};
+#endif
+
+// Passen alle großen Stücke der Verschlüsselung in den Speicher? Die Bibliothek prüft das nicht und stürzt sonst ab
+static bool updFits() {
+#ifdef UPD_TLS_STACK
+  const size_t need[] = {UPD_TLS_STACK,
+#else
+  const size_t need[] = {6200,
+#endif
+                         sizeof(br_ssl_client_context) + 32, 2048 + 325, 1024 + 85, sizeof(br_x509_minimal_context) + 32, 2000, 2000};
+  void *part[sizeof(need) / sizeof(need[0])];
+  bool ok = true;
+  uint8_t n = 0;
+  for (size_t size : need) ok &= (part[n++] = malloc(size)) != nullptr;
+  while (n) free(part[--n]);
+  return ok;
+}
+
+// Erst prüfen, wenn der Webserver kurz Ruhe hat. Browser halten manchmal eine leere Verbindung offen, eine davon wird
+// nach 10 s hingenommen
+static bool updReady() {
+  static uint32_t busySince = 0, quietSince = 0, retryAt = 0;
+  if (retryAt && (int32_t)(millis() - retryAt) < 0) return false;
+  retryAt = 0;
+  const uint8_t open = updWebOpen();
+  if (!open) {
+    busySince = 0;
+    if (!quietSince) quietSince = millis() | 1;
+    if (millis() - quietSince < 300) return false;
+  } else {
+    quietSince = 0;
+    if (!busySince) busySince = millis() | 1;
+    if (open > 1 || millis() - busySince < 10000) return false;
+  }
+  // Reste geschlossener Verbindungen belegen bis zu zwei Minuten lang verstreute Stücke im Speicher
+  while (tcp_tw_pcbs) tcp_abort(tcp_tw_pcbs);
+  busySince = quietSince = 0;
+  if (updFits()) return true;
+  retryAt = (millis() + 5000) | 1;
+  return false;
+}
+
 class UpdWebLimit {
  public:
   UpdWebLimit() {
+    tlsTicks_ = 0;
     listener_ = find();
     if (!listener_) return;
     accept_ = listener_->accept;
     backlog_ = listener_->backlog;
     listener_->accept = onAccept;
     limit();
-    ticker_.attach_ms(20, limit);
+    ticker_.attach_ms(20, tick);
   }
   ~UpdWebLimit() {
     ticker_.detach();
@@ -101,27 +174,45 @@ class UpdWebLimit {
       if (l->local_port == XH_WEB_PORT) return l;
     return nullptr;
   }
+  static void tick() {
+    // Die Verschlüsselung belegt ihren Speicher erst, wenn die Verbindung zu GitHub steht. Fehlt er dann, stürzt sie ab
+    if (tlsTicks_ < 5) {
+      for (tcp_pcb *p = tcp_active_pcbs; p; p = p->next) {
+        if (p->remote_port == 443 && p->state == ESTABLISHED) {
+          tlsTicks_++;
+          break;
+        }
+      }
+    }
+    limit();
+  }
   static void limit() {
-    uint8_t open = 0;
-    for (tcp_pcb *p = tcp_active_pcbs; p; p = p->next)
-      open += p->local_port == XH_WEB_PORT && (p->state == SYN_RCVD || p->state == ESTABLISHED || p->state == CLOSE_WAIT);
-    if (listener_) listener_->backlog = open < 2 ? 1 : 0;  // 0: neue Verbindungen übergehen
+    if (!listener_) return;
+    const uint8_t open = updWebOpen();
+    const uint32_t heap = ESP.getFreeHeap();
+    const bool room = tlsTicks_ >= 5 && (open == 0 ? heap > 4500 : open == 1 && heap > 7000);
+    listener_->backlog = room ? 1 : 0;  // 0: neue Verbindungen übergehen
   }
   static err_t onAccept(void *arg, tcp_pcb *pcb, err_t err) {
-    limit();
+    listener_->backlog = 0;  // die nächste erst, wenn der Speicherbedarf dieser bekannt ist
     return accept_(arg, pcb, err);
   }
   Ticker ticker_;
   static tcp_pcb_listen *listener_;
   static tcp_accept_fn accept_;
   static uint8_t backlog_;
+  static uint8_t tlsTicks_;
 };
 tcp_pcb_listen *UpdWebLimit::listener_ = nullptr;
 tcp_accept_fn UpdWebLimit::accept_ = nullptr;
 uint8_t UpdWebLimit::backlog_ = 0xff;
+uint8_t UpdWebLimit::tlsTicks_ = 0;
 
 static bool updCheck() {
   UpdWebLimit webLimit;
+#ifdef UPD_TLS_STACK
+  UpdTlsStack tlsStack;  // muss cli überleben
+#endif
   updState = "checking";
   updErr = "";
   updAvail = false;
@@ -181,6 +272,11 @@ static void updateTick() {
     updCheckReq = true;
   }
   if (updCheckReq && updState != "checking") {
+    if (!updReady()) {
+      updState = "wait";
+      updErr = "";
+      return;
+    }
     updCheckReq = false;
     if (!updCheck() && updAborted) {  // nachholen, sobald updateTick() wieder aufgerufen wird
       updState = "wait";
