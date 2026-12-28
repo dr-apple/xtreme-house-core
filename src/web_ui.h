@@ -281,13 +281,16 @@ function api(method,url,body){
   });
 }
 // Oben steht immer der Produktname aus XH_P_TITLE, darunter der Gerätename. c ist die Konfiguration oder der Name.
-// Ohne eigenen Namen liefert DEV_NAME(c) aus dem Gerät den Namen, unter dem Home Assistant es führt
+// Ohne eigenen Namen liefert DEV_NAME(c) aus dem Gerät den Namen, unter dem Home Assistant es führt.
+// Im Tab des Browsers steht der Gerätename vorn, damit man mehrere Module unterscheiden kann
+var PRODUCT=document.title;
 function setBrand(c){
   var b=$("brandName"),n;
   if(!b)return;
   if(typeof c==="string")c={name:c};
   n=c?String(c.name||"").trim()||(typeof DEV_NAME==="function"&&DEV_NAME(c)):"";
-  b.innerHTML=esc(document.title)+'<small>'+esc(n||"\u00a0")+'</small>';
+  document.title=n&&PRODUCT.indexOf(n)<0?n+" · "+PRODUCT:PRODUCT;
+  b.innerHTML=esc(PRODUCT)+'<small>'+esc(n||"\u00a0")+'</small>';
 }
 function setTimer(fn,ms){clearTimer();timer=setInterval(fn,ms);}
 function clearTimer(){if(timer){clearInterval(timer);timer=null;}}
@@ -455,7 +458,7 @@ function doExport(){
     var blob=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"});
     var a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
-    a.download=(document.title.replace(/\W+/g,"-")||"xh")+"-konfig-"+new Date().toISOString().slice(0,10)+(sec?"-verschluesselt":"")+".json";
+    a.download=(PRODUCT.replace(/\W+/g,"-")||"xh")+"-konfig-"+new Date().toISOString().slice(0,10)+(sec?"-verschluesselt":"")+".json";
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(a.href);},3000);
   }).catch(function(){toast(t("fehler"));});
